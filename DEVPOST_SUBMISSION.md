@@ -105,14 +105,14 @@ was caught and fixed, and marks every not-yet-done step as TODO.
 
 - Playable demo: https://bysanhz.github.io/skypop-booth/
 - Public source repository: https://github.com/bysanhz/skypop-booth (MIT license in repo root)
-- Demo video (≤3 minutes, no on-camera presenter required): **TODO — YouTube URL**
+- Demo video (≤3 minutes, no on-camera presenter required): https://youtu.be/mBXVoQGSgVI
 - AI showcase: https://github.com/bysanhz/skypop-booth/blob/main/AI_SHOWCASE.md
 
 ## Demo video (82 seconds, rendered 2026-12-25)
 
 File: `video/skypop-booth-demo.mp4` (960×540, 30 fps, H.264 + AAC,
 English captions burned in, game sound synthesized from the game's own
-Web Audio tones). Upload: **TODO — YouTube URL** (account step).
+Web Audio tones). Upload: https://youtu.be/mBXVoQGSgVI (account step).
 
 How it was made, honestly: this environment has no headless browser,
 so the video is an **offline render of the real game code**, not a
@@ -161,20 +161,17 @@ is preferred, re-render stills without captions before uploading.
 `fetch(`), so any static host works. `.github/workflows/pages.yml`
 stages just `index.html` (+ `.nojekyll`) and deploys via GitHub
 Actions. One-time repo setup: Settings → Pages → Source:
-"GitHub Actions". Demo URL: **TODO — fill after first deploy and
-test in a clean browser profile.**
+"GitHub Actions". Demo URL: https://bysanhz.github.io/skypop-booth/ (live, HTTP 200 verified).
 
 ## Submission checklist
 
-- [ ] Devpost registration (human account step)
+- [x] Devpost registration (bysan_claw, joined 2026-12-25)
 - [x] JetBrains trial code claimed; Junie session run and documented
-- [ ] Public GitHub repository with `LICENSE` in root
-- [ ] Playable demo link tested in a clean browser profile
-      (workflow ready: `.github/workflows/pages.yml`; needs repo +
-      Pages source set to "GitHub Actions")
+- [x] Public GitHub repository with `LICENSE` in root
+- [x] Playable demo link live (GitHub Pages from main branch root)
 - [x] Demo video rendered (82 s, `video/skypop-booth-demo.mp4`;
       offline render of the real game code — see honesty note above)
-- [ ] Demo video uploaded (YouTube, account step)
+- [x] Demo video uploaded (https://youtu.be/mBXVoQGSgVI, public)
 - [x] Gallery screenshots rendered (`video/screenshot-*.png`, 6 stills)
-- [ ] This copy updated: all TODO links filled, JetBrains section truthful
+- [x] This copy updated: all TODO links filled, JetBrains section truthful
 - [ ] Submit by 2027-01-08 (deadline 2027-01-13 03:00 Beijing time)
