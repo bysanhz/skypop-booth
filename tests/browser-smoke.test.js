@@ -141,4 +141,51 @@ elements.resetButton.listeners.click();
 state = sandbox.SkyPopBooth.getState();
 assert.equal(state.mode, 'attract', 'reset button returns booth to attract mode');
 
-console.log('browser smoke test passed: load → attract → play → hit → finish → leaderboard → restart → reset');
+const blockedWindow = {
+  requestAnimationFrame(fn) { frameCallback = fn; },
+  addEventListener() {},
+  get localStorage() { throw new Error('storage access denied'); }
+};
+sandbox.window = blockedWindow;
+for (const [index, script] of scripts.entries()) {
+  vm.runInContext(script, sandbox, { filename: `index.html#blocked-storage-script-${index + 1}` });
+}
+runFrames(5);
+assert.equal(blockedWindow.SkyPopBooth.getState().mode, 'attract', 'blocked storage still starts the booth');
+pointer(480, 374);
+runFrames(1300);
+state = blockedWindow.SkyPopBooth.getState();
+assert.equal(state.mode, 'finished', 'round finishes with blocked storage');
+assert.equal(blockedWindow.SkyPopBooth.getLeaderboard().length, 1, 'score remains available in memory');
+pointer(480, 450);
+assert.equal(blockedWindow.SkyPopBooth.getState().mode, 'playing', 'restart works with blocked storage');
+
+let storageAccesses = 0;
+let reads = 0;
+let writes = 0;
+const throwingStorage = {
+  getItem() { reads += 1; throw new Error('read denied'); },
+  setItem() { writes += 1; throw new Error('write denied'); }
+};
+const restrictedWindow = {
+  requestAnimationFrame(fn) { frameCallback = fn; },
+  addEventListener() {},
+  get localStorage() {
+    storageAccesses += 1;
+    if (storageAccesses > 1) throw new Error('storage access denied');
+    return throwingStorage;
+  }
+};
+sandbox.window = restrictedWindow;
+for (const [index, script] of scripts.entries()) {
+  vm.runInContext(script, sandbox, { filename: `index.html#restricted-storage-script-${index + 1}` });
+}
+assert.equal(reads, 1, 'blocked storage read was attempted');
+pointer(480, 374);
+runFrames(1300);
+assert.equal(restrictedWindow.SkyPopBooth.getState().mode, 'finished', 'round finishes when storage methods throw');
+assert.equal(writes, 1, 'blocked storage write was attempted once');
+assert.equal(storageAccesses, 1, 'storage getter is not accessed again at finish');
+assert.equal(restrictedWindow.SkyPopBooth.getLeaderboard().length, 1, 'failed write keeps the score in memory');
+
+console.log('browser smoke test passed: load → attract → play → hit → finish → leaderboard → restart → reset; blocked storage');

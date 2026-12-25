@@ -79,14 +79,16 @@ Technically:
 
 ## JetBrains tools used
 
-**TODO — update with real evidence before submitting.** Current honest
-status: the repository is prepared for a Junie CLI / JetBrains Air workflow
-(see `.junie/README.md`), but the trial-code claim and JetBrains sign-in
-are human account steps that have not happened yet at draft time. The plan
-is to run a real Junie review session on the game logic, apply or reject
-its suggestion based on the test suite, and document the actual prompts and
-outcome in `AI_SHOWCASE.md`. If that session does not happen, this section
-must state that plainly rather than imply usage.
+JetBrains Junie CLI (26.12.2), with the hackathon All Products Pack +
+AI Ultimate codes, was used as a second reviewer on the finished game.
+Junie reviewed `index.html` for booth robustness (idle attract mode,
+rapid clicking, blocked localStorage, tab visibility, restart
+cleanliness), found a real bug — accessing `localStorage` itself can
+throw in blocked-storage browsers and break startup/finish — applied
+the smallest fix (obtain storage once in try/catch, in-memory
+leaderboard fallback), and added a regression test. Both test suites
+pass after the change. Session note: `.junie/session-2026-12-25.md`;
+full story in `AI_SHOWCASE.md`.
 
 ## Bonus award: Best AI-Powered Workflow Story
 
@@ -165,7 +167,7 @@ test in a clean browser profile.**
 ## Submission checklist
 
 - [ ] Devpost registration (human account step)
-- [ ] JetBrains trial code claimed; Junie/Air session run and documented
+- [x] JetBrains trial code claimed; Junie session run and documented
 - [ ] Public GitHub repository with `LICENSE` in root
 - [ ] Playable demo link tested in a clean browser profile
       (workflow ready: `.github/workflows/pages.yml`; needs repo +

@@ -399,7 +399,9 @@
   var soundButton = document.getElementById('soundButton');
   var resetButton = document.getElementById('resetButton');
   var state = Logic.createState();
-  var leaderboard = Logic.loadLeaderboard(window.localStorage);
+  var storage = null;
+  try { storage = window.localStorage; } catch (error) { /* Storage may be blocked. */ }
+  var leaderboard = Logic.loadLeaderboard(storage);
   var audioContext = null;
   var soundOn = true;
   var lastTimestamp = performance.now();
@@ -673,7 +675,7 @@
   function maybeSaveFinishedScore(previousMode) {
     if (previousMode === 'playing' && state.mode === 'finished' && !savedResultForRound && state.lastResult) {
       savedResultForRound = true;
-      leaderboard = Logic.saveLeaderboard(window.localStorage, Logic.addLeaderboardEntry(leaderboard, {
+      leaderboard = Logic.saveLeaderboard(storage, Logic.addLeaderboardEntry(leaderboard, {
         score: state.lastResult.score,
         accuracy: state.lastResult.accuracy,
         bestCombo: state.lastResult.bestCombo,

@@ -73,24 +73,35 @@ the assertion was corrected to check length instead of deep equality. The
 game code itself needed no change for that failure — the test was wrong,
 and the fix is visible in the test file.
 
-## JetBrains tooling — honest status
+## JetBrains tooling — Junie CLI session (2026-12-25)
 
-- **TODO (not done yet):** claim the JetBrains trial code from the
-  hackathon registration, sign in, and run a real Junie CLI / JetBrains Air
-  session on this repository (for example: ask Junie to review the game
-  logic, propose a small improvement, and apply or reject it with tests
-  re-run). The `.junie/` folder currently contains only a README explaining
-  this plan; it is a placeholder, not evidence of use.
-- **TODO:** after that session, replace this section with the actual
-  prompts, what Junie produced, what was kept or rejected, and screenshots
-  or logs if the submission format allows them. If the session does not
-  happen, this section must say so plainly instead.
+The hackathon trial codes were claimed and redeemed (All Products Pack +
+JetBrains AI Ultimate), and Junie CLI 26.12.2 was run in this repository
+as a second reviewer with this task:
 
-The intended workflow once access is in place: Junie CLI as a second
-reviewer inside the repo (guidelines in `.junie/`), JetBrains Air as the
-agent workspace, and the existing Node tests as the acceptance gate for any
-AI-suggested change — the same “agent proposes, tests decide” loop used to
-build the game.
+> Review index.html game logic for booth robustness: long idle attract
+> mode, rapid clicking, localStorage blocked, tab visibility change
+> during a round, and restart cleanliness. Find real bugs or risks,
+> propose the smallest fix for the most important one, apply it...
+
+What Junie found and did (full note: `.junie/session-2026-12-25.md`):
+
+- **Real bug found:** accessing the `localStorage` property itself can
+  throw in blocked-storage browsers before the existing read/write
+  handlers run, which could prevent startup or interrupt the finish
+  frame — the worst failure mode for an unattended booth.
+- **Fix applied by Junie:** obtain storage once inside try/catch and
+  reuse the optional handle; when storage is blocked, play and the
+  in-memory leaderboard continue without persistence.
+- **Regression test added by Junie** to `tests/browser-smoke.test.js`
+  (throwing storage getter + failing read/write); it failed before the
+  fix and passes after. Both suites re-run green: 8 logic tests +
+  browser smoke test.
+- Junie also documented risks it did **not** change: hidden tabs can
+  extend wall-clock round duration (frame deltas capped at 50 ms), and
+  a click right after finishing can dismiss the results screen.
+
+Decision: Junie's fix was kept as-is — smallest change, tests decide.
 
 ## What the human still does
 
@@ -102,8 +113,9 @@ build the game.
 
 - 2026-12-25: category selected, game designed, implemented, and tested;
   README, license, this showcase draft, and submission copy drafted.
-- TODO: public repository + playable demo link.
-- TODO: Junie/Air session (see above) and this document updated with real
-  evidence.
-- TODO: ≤3-minute demo video.
+- 2026-12-25: public repository + playable demo link live
+  (bysanhz/skypop-booth, GitHub Pages).
+- 2026-12-25: 82-second demo video rendered with English subtitles
+  (offline rendering of the real game code; YouTube upload pending).
+- 2026-12-25: Junie CLI review session run; storage bug fixed (above).
 - Target submission: 2027-01-08 (deadline 2027-01-13 03:00 Beijing time).
