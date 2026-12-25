@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkyPop Booth — 60-Second Sky Target Game</title>
-<meta name="description" content="SkyPop Booth is a one-button, 60-second HTML5 Canvas reaction and aim game built for event booths.">
+<meta name="description" content="SkyPop Booth is a one-button, 60-second HTML5 Canvas reaction and aim game built for event booths. Pop sky orbs, chase golden orbs, and avoid black bombs.">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -72,7 +72,7 @@
   <section class="frame" aria-label="SkyPop Booth game">
     <canvas id="game" width="960" height="540" aria-label="SkyPop Booth playable canvas"></canvas>
     <div class="bar">
-      <span><strong>SkyPop Booth</strong> <span class="hint">— click / tap the drifting sky orbs. Golden orbs are worth more.</span></span>
+      <span><strong>SkyPop Booth</strong> <span class="hint">— click / tap the drifting sky orbs. Golden orbs are worth more; avoid black bombs (−300).</span></span>
       <span>
         <button id="soundButton" type="button" aria-pressed="true">Sound: on</button>
         <button id="resetButton" type="button">Reset booth</button>
@@ -95,6 +95,17 @@
   var ROUND_SECONDS = 60;
   var LEADERBOARD_KEY = 'skypop.leaderboard.v1';
   var MAX_LEADERBOARD_ENTRIES = 10;
+  var BOMB_START_SECONDS = 15;
+  var BOMB_MAX_CHANCE = 0.15;
+  var BOMB_PENALTY = 300;
+  var ATTRACT_BOMB_CHANCE = 0.08;
+
+  // Bombs join from mid-round: none in the first 15 seconds (players learn
+  // the loop first), then a linearly growing share up to ~15% by the end.
+  function bombChanceAt(elapsedSeconds) {
+    var t = clamp((elapsedSeconds - BOMB_START_SECONDS) / (ROUND_SECONDS - BOMB_START_SECONDS), 0, 1);
+    return BOMB_MAX_CHANCE * t;
+  }
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -121,6 +132,7 @@
       bestCombo: 0,
       hits: 0,
       misses: 0,
+      bombs: 0,
       targets: [],
       particles: [],
       spawnCooldown: 0,
@@ -138,6 +150,7 @@
     state.bestCombo = 0;
     state.hits = 0;
     state.misses = 0;
+    state.bombs = 0;
     state.targets = [];
     state.particles = [];
     state.spawnCooldown = 0;
@@ -168,8 +181,9 @@
   function spawnTarget(state, rng, attract) {
     var random = typeof rng === 'function' ? rng : Math.random;
     var difficulty = difficultyAt(state.elapsed || 0);
-    var golden = !attract && random() < 0.10;
-    var baseRadius = golden ? 30 : 38 + random() * 18;
+    var bomb = random() < (attract ? ATTRACT_BOMB_CHANCE : bombChanceAt(state.elapsed || 0));
+    var golden = !attract && !bomb && random() < 0.10;
+    var baseRadius = bomb ? 34 + random() * 10 : golden ? 30 : 38 + random() * 18;
     var radius = Math.max(22, baseRadius * (attract ? 1 : difficulty.radiusMultiplier));
     var fromLeft = random() < 0.5;
     var speed = (58 + random() * 72) * (attract ? 0.55 : difficulty.speedMultiplier);
@@ -181,7 +195,9 @@
       vy: (random() - 0.5) * 44,
       radius: radius,
       golden: golden,
-      hue: golden ? 43 : 190 + Math.floor(random() * 95),
+      bomb: bomb,
+      kind: bomb ? 'bomb' : golden ? 'golden' : 'orb',
+      hue: bomb ? 18 : golden ? 43 : 190 + Math.floor(random() * 95),
       wobblePhase: random() * Math.PI * 2,
       age: 0
     };
@@ -240,7 +256,7 @@
   }
 
   function accuracy(state) {
-    var attempts = state.hits + state.misses;
+    var attempts = state.hits + state.misses + (state.bombs || 0);
     return attempts === 0 ? 100 : Math.round((state.hits / attempts) * 100);
   }
 
@@ -251,6 +267,7 @@
       score: state.score,
       hits: state.hits,
       misses: state.misses,
+      bombs: state.bombs || 0,
       accuracy: accuracy(state),
       bestCombo: state.bestCombo
     };
@@ -298,6 +315,24 @@
       var distance = Math.sqrt(dx * dx + dy * dy);
       if (distance <= target.radius) {
         state.targets.splice(i, 1);
+        if (target.bomb) {
+          state.bombs = (state.bombs || 0) + 1;
+          state.combo = 0;
+          var penalty = Math.min(BOMB_PENALTY, state.score);
+          state.score -= penalty;
+          addParticles(state, target.x, target.y, 18, 26);
+          addParticles(state, target.x, target.y, 45, 16);
+          return {
+            type: 'bomb',
+            points: -penalty,
+            penalty: BOMB_PENALTY,
+            bomb: true,
+            x: target.x,
+            y: target.y,
+            score: state.score,
+            combo: state.combo
+          };
+        }
         state.hits += 1;
         state.combo += 1;
         state.bestCombo = Math.max(state.bestCombo, state.combo);
@@ -368,7 +403,11 @@
     ROUND_SECONDS: ROUND_SECONDS,
     LEADERBOARD_KEY: LEADERBOARD_KEY,
     MAX_LEADERBOARD_ENTRIES: MAX_LEADERBOARD_ENTRIES,
+    BOMB_START_SECONDS: BOMB_START_SECONDS,
+    BOMB_MAX_CHANCE: BOMB_MAX_CHANCE,
+    BOMB_PENALTY: BOMB_PENALTY,
     clamp: clamp,
+    bombChanceAt: bombChanceAt,
     difficultyAt: difficultyAt,
     createState: createState,
     resetRound: resetRound,
@@ -406,6 +445,8 @@
   var soundOn = true;
   var lastTimestamp = performance.now();
   var savedResultForRound = false;
+  var bombFlashUntil = 0;
+  var shakeUntil = 0;
   var clouds = [];
   for (var i = 0; i < 18; i += 1) {
     clouds.push({
@@ -457,6 +498,11 @@
       if (result.golden) tone(1318.5, 0.22, 'triangle', 0.1, 0.06);
     } else if (result.type === 'miss') {
       tone(170, 0.12, 'sawtooth', 0.045, 0, 115);
+    } else if (result.type === 'bomb') {
+      bombFlashUntil = performance.now() + 280;
+      shakeUntil = performance.now() + 340;
+      tone(120, 0.38, 'sawtooth', 0.16, 0, 42);
+      tone(64, 0.45, 'sine', 0.24, 0, 36);
     }
   }
 
@@ -494,7 +540,8 @@
     sky.addColorStop(0.52, '#7dd3fc');
     sky.addColorStop(1, '#e0f2fe');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, Logic.WIDTH, Logic.HEIGHT);
+    // Oversized so screen shake never reveals an unpainted edge.
+    ctx.fillRect(-18, -18, Logic.WIDTH + 36, Logic.HEIGHT + 36);
 
     var sunGlow = ctx.createRadialGradient(828, 82, 8, 828, 82, 150);
     sunGlow.addColorStop(0, 'rgba(254,240,138,.95)');
@@ -525,6 +572,50 @@
   function drawTarget(target) {
     var pulse = 1 + Math.sin(target.age * 5 + target.wobblePhase) * 0.035;
     var radius = target.radius * pulse;
+    if (target.bomb) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(220,38,38,.65)';
+      ctx.shadowBlur = 22;
+      var bombGradient = ctx.createRadialGradient(
+        target.x - radius * 0.35, target.y - radius * 0.4, radius * 0.1,
+        target.x, target.y, radius
+      );
+      bombGradient.addColorStop(0, '#6b7280');
+      bombGradient.addColorStop(0.45, '#1f2937');
+      bombGradient.addColorStop(1, '#030712');
+      ctx.fillStyle = bombGradient;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ef4444';
+      ctx.stroke();
+      // Fuse cap, curving fuse, and a flickering spark.
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(target.x - radius * 0.16, target.y - radius * 1.08, radius * 0.32, radius * 0.22);
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = Math.max(3, radius * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(target.x, target.y - radius * 1.05);
+      ctx.quadraticCurveTo(
+        target.x + radius * 0.34, target.y - radius * 1.34,
+        target.x + radius * 0.58, target.y - radius * 1.18
+      );
+      ctx.stroke();
+      var spark = 0.75 + Math.abs(Math.sin(target.age * 14 + target.wobblePhase)) * 0.55;
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(target.x + radius * 0.58, target.y - radius * 1.18, radius * 0.13 * spark, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(target.x + radius * 0.58, target.y - radius * 1.18, radius * 0.07 * spark, 0, Math.PI * 2);
+      ctx.fill();
+      text('!', target.x, target.y + radius * 0.04, radius * 1.05, 950, '#fca5a5');
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.shadowColor = target.golden ? 'rgba(245,158,11,.72)' : 'rgba(2,132,199,.45)';
     ctx.shadowBlur = target.golden ? 28 : 18;
@@ -627,8 +718,8 @@
     ctx.stroke();
     text('SKYPOP', 480, 166, 72, 950, '#ffffff');
     text('BOOTH', 480, 224, 34, 900, '#bae6fd');
-    text('Pop the sky orbs. Build the combo.', 480, 278, 24, 700, '#e0f2fe');
-    text('60 seconds · one click · no tutorial needed', 480, 314, 18, 650, '#c7ddf5');
+    text('Pop orbs. Build combo. Dodge bombs!', 480, 278, 24, 700, '#e0f2fe');
+    text('60 seconds · golden bonus · black bomb −300', 480, 314, 18, 650, '#c7ddf5');
     var pulse = 1 + Math.sin(nowSeconds * 4.2) * 0.035;
     ctx.save();
     ctx.translate(480, 374);
@@ -652,7 +743,8 @@
     ctx.stroke();
     text('TIME!', 480, 112, 42, 950, '#ffffff');
     text(result.score.toLocaleString('en-US'), 480, 178, 76, 950, '#fde68a');
-    text(result.hits + ' pops · ' + result.accuracy + '% accuracy · best combo ×' + result.bestCombo,
+    text(result.hits + ' pops · ' + result.accuracy + '% accuracy · best combo ×' + result.bestCombo +
+      (result.bombs ? ' · ' + result.bombs + (result.bombs === 1 ? ' bomb' : ' bombs') : ''),
       480, 232, 19, 700, '#e0f2fe');
     drawLeaderboard(480, 276, 4);
     ctx.fillStyle = '#f59e0b';
@@ -664,12 +756,29 @@
 
   function render(timestamp) {
     var nowSeconds = timestamp / 1000;
+    var shakeLeft = shakeUntil - timestamp;
+    ctx.save();
+    if (shakeLeft > 0) {
+      var amplitude = 9 * (shakeLeft / 340);
+      ctx.translate(
+        Math.sin(timestamp * 0.11) * amplitude,
+        Math.cos(timestamp * 0.13) * amplitude * 0.7
+      );
+    }
     drawBackground(nowSeconds);
     state.targets.forEach(drawTarget);
     drawParticles();
     if (state.mode === 'playing') drawHud();
     if (state.mode === 'attract') drawAttract(nowSeconds);
     if (state.mode === 'finished') drawFinished();
+    ctx.restore();
+    var flashLeft = bombFlashUntil - timestamp;
+    if (flashLeft > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(220,38,38,' + (0.34 * (flashLeft / 280)).toFixed(3) + ')';
+      ctx.fillRect(0, 0, Logic.WIDTH, Logic.HEIGHT);
+      ctx.restore();
+    }
   }
 
   function maybeSaveFinishedScore(previousMode) {

@@ -22,9 +22,13 @@ Category 3 — Event-booth mini-game.
 SkyPop Booth is a reaction-and-aim game for a booth screen. Colourful sky
 orbs drift across a bright sky; the player clicks or taps to pop them.
 Every hit builds a combo, centre hits earn an accuracy bonus, and rare
-golden orbs are worth triple. A miss breaks the combo. As the 60-second
-round progresses, orbs spawn faster, move faster, and shrink, so the last
-ten seconds feel completely different from the first ten.
+golden orbs are worth triple. A miss breaks the combo. From 15 seconds
+in, black bomb orbs with a lit fuse start drifting through — growing to
+about 15% of spawns by the end — and popping one costs 300 points and
+the combo (letting it float past costs nothing), so aim has to stay
+selective, not just fast. As the 60-second round progresses, orbs also
+spawn faster, move faster, and shrink, so the last ten seconds feel
+completely different from the first ten.
 
 The complete booth loop is built in:
 
@@ -69,8 +73,8 @@ Technically:
   same file.
 - **Automated verification**: Node tests extract the exact logic script
   embedded in `index.html` and cover scoring/combo, miss handling,
-  difficulty ramp, the 60-second finish, clean restart, and leaderboard
-  persistence (8 tests). A second smoke test executes the full page against
+  difficulty ramp, bomb spawn timing/penalty, the 60-second finish, clean
+  restart, and leaderboard persistence (11 tests). A second smoke test executes the full page against
   a DOM/Canvas stub, simulates pointer play through a complete round, and
   checks the leaderboard write and restart. Both pass; a static-serve check
   returned HTTP 200 with a byte-identical file.
@@ -122,7 +126,10 @@ a full round through the game's own pointer handler (seeded RNG,
 deliberate miss included), and `tools/rasterize-demo.py` rasterizes
 the recorded draw calls. Final demo score 13,960 (47 pops, 94%
 accuracy, best combo ×31); the leaderboard shown is seeded with three
-earlier demo scores so the chase is visible. If time allows before
+earlier demo scores so the chase is visible. Note: the video was rendered
+before the bomb-orb mechanic was added on 2026-12-25 at the entrant's
+request; the playable demo and repository include bombs, the video does
+not show them. If time allows before
 submitting, re-record in a real browser and swap the file — the
 timeline below is the script either way.
 

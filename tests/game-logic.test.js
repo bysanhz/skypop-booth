@@ -180,4 +180,88 @@ test('attract mode keeps demo targets moving without starting the timer', () => 
   assert.notDeepEqual(state.targets.slice(0, before.length).map((target) => target.x), before);
 });
 
+
+function queueRng(values) {
+  let index = 0;
+  return function rng() {
+    const value = values[Math.min(index, values.length - 1)];
+    index += 1;
+    return value;
+  };
+}
+
+test('bombs stay away early, then grow to about 15% of spawns', () => {
+  assert.equal(Logic.bombChanceAt(0), 0);
+  assert.equal(Logic.bombChanceAt(Logic.BOMB_START_SECONDS), 0);
+  assert.ok(Logic.bombChanceAt(30) > 0);
+  assert.ok(Logic.bombChanceAt(45) > Logic.bombChanceAt(30));
+  assert.ok(Math.abs(Logic.bombChanceAt(60) - 0.15) < 1e-9);
+
+  // Same low roll: no bomb in the opening seconds, a bomb late in the round.
+  const early = Logic.createState();
+  Logic.startGame(early, seededRng(61));
+  early.elapsed = 5;
+  const earlyTarget = Logic.spawnTarget(early, queueRng([0.01, 0.5]));
+  assert.equal(earlyTarget.bomb, false);
+
+  const late = Logic.createState();
+  Logic.startGame(late, seededRng(62));
+  late.elapsed = 60;
+  const lateTarget = Logic.spawnTarget(late, queueRng([0.01, 0.5]));
+  assert.equal(lateTarget.bomb, true);
+  assert.equal(lateTarget.kind, 'bomb');
+  assert.equal(lateTarget.golden, false);
+});
+
+test('clicking a bomb costs 300 points, breaks combo, and never goes below zero', () => {
+  const state = Logic.createState();
+  Logic.startGame(state, seededRng(71));
+  state.score = 1000;
+  state.combo = 6;
+  state.bestCombo = 6;
+  state.hits = 6;
+  state.targets = [{
+    id: 999, x: 480, y: 270, vx: 0, vy: 0, radius: 36,
+    golden: false, bomb: true, kind: 'bomb', hue: 18, wobblePhase: 0, age: 0
+  }];
+
+  const result = Logic.clickAt(state, 480, 270, seededRng(72));
+  assert.equal(result.type, 'bomb');
+  assert.equal(result.points, -300);
+  assert.equal(state.score, 700);
+  assert.equal(state.combo, 0);
+  assert.equal(state.bestCombo, 6, 'best combo is kept');
+  assert.equal(state.bombs, 1);
+  assert.equal(state.hits, 6, 'a bomb is not a pop');
+  assert.equal(state.targets.length, 0);
+  assert.ok(state.particles.length > 0, 'explosion particles spawn');
+  assert.equal(Logic.accuracy(state), 86, 'bomb counts against accuracy');
+
+  state.score = 120;
+  state.targets = [{
+    id: 1000, x: 480, y: 270, vx: 0, vy: 0, radius: 36,
+    golden: false, bomb: true, kind: 'bomb', hue: 18, wobblePhase: 0, age: 0
+  }];
+  const floored = Logic.clickAt(state, 480, 270, seededRng(73));
+  assert.equal(floored.points, -120, 'only the points actually lost are reported');
+  assert.equal(state.score, 0, 'score floors at zero');
+});
+
+test('letting a bomb drift away costs nothing', () => {
+  const state = Logic.createState();
+  Logic.startGame(state, seededRng(81));
+  state.score = 500;
+  state.combo = 4;
+  state.spawnCooldown = 999;
+  state.targets = [{
+    id: 1001, x: 1010, y: 270, vx: 400, vy: 0, radius: 30,
+    golden: false, bomb: true, kind: 'bomb', hue: 18, wobblePhase: 0, age: 0
+  }];
+  for (let i = 0; i < 10; i += 1) Logic.updateGame(state, 0.05, seededRng(82));
+  assert.equal(state.targets.length, 0, 'bomb left the field');
+  assert.equal(state.score, 500);
+  assert.equal(state.combo, 4);
+  assert.equal(state.bombs, 0);
+});
+
 console.log(`\n${passed} tests passed`);

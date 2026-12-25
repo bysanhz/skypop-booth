@@ -37,7 +37,9 @@ Design decisions made against that brief:
   it.
 - **Combo + centre-accuracy scoring**: a first-time player scores
   immediately, while a skilled player still has headroom (combo bonus,
-  golden orbs, shrinking/faster targets).
+  golden orbs, shrinking/faster targets). Black bomb orbs (added
+  2026-12-25 at the entrant's request) join from 15 seconds in: popping
+  one costs 300 points and the combo, letting it drift past is free.
 - **Single self-contained HTML file**: no assets, fonts, libraries, or
   network calls. A booth machine with dead Wi-Fi still runs the game, and
   deployment is “copy one file”.
@@ -58,8 +60,9 @@ the loop:
 2. **Logic tests** (`tests/game-logic.test.js`) extract the exact script
    embedded in `index.html` and run it in Node: attract→start, hit scoring
    and combo, miss reset, difficulty ramp, 60-second finish, clean restart,
-   leaderboard sort/cap/persistence, and attract-mode behaviour.
-   Result on 2026-12-25 (Node v24.22.1): **8 tests passed**.
+   leaderboard sort/cap/persistence, attract-mode behaviour, and bomb
+   spawn timing/penalty (added with the bomb mechanic).
+   Result on 2026-12-25 (Node v24.22.1): **11 tests passed**.
 3. **Browser smoke test** (`tests/browser-smoke.test.js`) executes both
    page scripts against a DOM/Canvas stub, simulates pointer input, plays a
    full round, checks the `localStorage` leaderboard write, restarts from

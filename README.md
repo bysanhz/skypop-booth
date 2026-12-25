@@ -1,6 +1,6 @@
 # SkyPop Booth
 
-**SkyPop Booth** is a one-button, 60-second HTML5 Canvas reaction and aim game designed for an event booth. Sky orbs drift across a bright sky; click or tap them to pop them, build a combo, and chase the local leaderboard. Golden orbs are worth more. There is no tutorial to read and no account to create: one click starts, one click restarts.
+**SkyPop Booth** is a one-button, 60-second HTML5 Canvas reaction and aim game designed for an event booth. Sky orbs drift across a bright sky; click or tap them to pop them, build a combo, and chase the local leaderboard. Golden orbs are worth more, and black bomb orbs (from 15 seconds in) cost 300 points and break your combo if you pop one — let them drift past. There is no tutorial to read and no account to create: one click starts, one click restarts.
 
 ## Play
 
@@ -18,9 +18,10 @@ The game is a single self-contained HTML file. It has **no external assets, font
 1. **Attract mode** — when nobody is playing, orbs drift behind a pulsing “CLICK TO PLAY” panel, so the booth screen is never blank or confusing.
 2. **One click starts** — the first targets are already on screen; the 60-second timer and HUD appear immediately.
 3. **Pop and combo** — each hit scores 100 points plus a centre-accuracy bonus and a growing combo bonus. Golden orbs score 300 base points. A miss resets the combo.
-4. **Difficulty ramps** — over the minute, targets spawn faster, move faster, shrink, and more can be on screen at once.
-5. **Score screen** — final score, pops, accuracy, and best combo, plus the local top scores.
-6. **Clean reset** — one click on the score screen starts a fresh round for the next player; a “Reset booth” button returns to attract mode at any time.
+4. **Dodge the bombs** — from 15 seconds in, black bomb orbs with a lit fuse start drifting through (growing to about 15% of spawns by the end). Popping one costs 300 points (never below zero), breaks the combo, and shakes the screen; letting it float past costs nothing.
+5. **Difficulty ramps** — over the minute, targets spawn faster, move faster, shrink, and more can be on screen at once.
+6. **Score screen** — final score, pops, accuracy, and best combo, plus the local top scores.
+7. **Clean reset** — one click on the score screen starts a fresh round for the next player; a “Reset booth” button returns to attract mode at any time.
 
 ## Booth-friendly details
 
@@ -59,8 +60,8 @@ node tests/browser-smoke.test.js
 Current results (2026-12-25, Node v24.22.1):
 
 ```text
-browser smoke test passed: load → attract → play → hit → finish → leaderboard → restart → reset
-8 tests passed
+browser smoke test passed: load → attract → play → hit → finish → leaderboard → restart → reset; blocked storage
+11 tests passed
 ```
 
 The smoke test executes both scripts from `index.html` against a small DOM/Canvas stub, simulates pointer input, plays a full 60-second round, verifies the leaderboard write, and restarts. A static-serve check (`python3 -m http.server` + `curl`) returned HTTP 200 with a byte-identical file.
