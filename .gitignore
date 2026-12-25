@@ -1,0 +1,3 @@
+# Regenerable demo-render intermediates (node tools/record-demo.js)
+video/frames.jsonl
+video/demo-audio.wav

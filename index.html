@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyPop Booth — 60-Second Sky Target Game</title>
+<meta name="description" content="SkyPop Booth is a one-button, 60-second HTML5 Canvas reaction and aim game built for event booths.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(56,189,248,.28), transparent 34rem),
+      radial-gradient(circle at 85% 90%, rgba(168,85,247,.22), transparent 30rem),
+      #071426;
+    color: #f8fbff;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  main { width: min(1100px, 100%); }
+  .frame {
+    overflow: hidden;
+    border: 1px solid rgba(186,230,253,.35);
+    border-radius: 24px;
+    background: rgba(8, 25, 47, .82);
+    box-shadow: 0 24px 80px rgba(0,0,0,.45);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    cursor: crosshair;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-top: 1px solid rgba(186,230,253,.18);
+    color: #c7ddf5;
+    font-size: 14px;
+  }
+  .bar strong { color: #fff; letter-spacing: .02em; }
+  button {
+    border: 1px solid rgba(125,211,252,.55);
+    border-radius: 999px;
+    padding: 7px 13px;
+    background: rgba(14,116,144,.35);
+    color: #e0f2fe;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { background: rgba(14,116,144,.65); outline: 2px solid rgba(125,211,252,.7); outline-offset: 2px; }
+  .hint { opacity: .86; }
+  @media (max-width: 640px) {
+    body { padding: 8px; }
+    .bar { font-size: 13px; padding: 10px 12px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="frame" aria-label="SkyPop Booth game">
+    <canvas id="game" width="960" height="540" aria-label="SkyPop Booth playable canvas"></canvas>
+    <div class="bar">
+      <span><strong>SkyPop Booth</strong> <span class="hint">— click / tap the drifting sky orbs. Golden orbs are worth more.</span></span>
+      <span>
+        <button id="soundButton" type="button" aria-pressed="true">Sound: on</button>
+        <button id="resetButton" type="button">Reset booth</button>
+      </span>
+    </div>
+  </section>
+</main>
+
+<script id="skypop-logic">
+'use strict';
+
+/*
+ * SkyPop Booth — original one-button booth game.
+ * The pure game-state functions are intentionally DOM-free so they can be
+ * exercised by the Node test suite in tests/game-logic.test.js.
+ */
+(function (global) {
+  var WIDTH = 960;
+  var HEIGHT = 540;
+  var ROUND_SECONDS = 60;
+  var LEADERBOARD_KEY = 'skypop.leaderboard.v1';
+  var MAX_LEADERBOARD_ENTRIES = 10;
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function difficultyAt(elapsedSeconds) {
+    var t = clamp(elapsedSeconds / ROUND_SECONDS, 0, 1);
+    return {
+      // Targets arrive a little faster, move faster, and shrink as time passes.
+      spawnInterval: 0.92 - 0.42 * t,
+      speedMultiplier: 1 + 1.15 * t,
+      radiusMultiplier: 1 - 0.28 * t,
+      maxTargets: Math.round(5 + 4 * t)
+    };
+  }
+
+  function createState() {
+    return {
+      mode: 'attract', // attract | playing | finished
+      elapsed: 0,
+      timeLeft: ROUND_SECONDS,
+      score: 0,
+      combo: 0,
+      bestCombo: 0,
+      hits: 0,
+      misses: 0,
+      targets: [],
+      particles: [],
+      spawnCooldown: 0,
+      nextTargetId: 1,
+      attractTime: 0,
+      lastResult: null
+    };
+  }
+
+  function resetRound(state) {
+    state.elapsed = 0;
+    state.timeLeft = ROUND_SECONDS;
+    state.score = 0;
+    state.combo = 0;
+    state.bestCombo = 0;
+    state.hits = 0;
+    state.misses = 0;
+    state.targets = [];
+    state.particles = [];
+    state.spawnCooldown = 0;
+    state.nextTargetId = 1;
+    state.lastResult = null;
+    return state;
+  }
+
+  function startGame(state, rng) {
+    resetRound(state);
+    state.mode = 'playing';
+    // Put the first targets on screen immediately: no tutorial, no waiting.
+    spawnTarget(state, rng);
+    spawnTarget(state, rng);
+    spawnTarget(state, rng);
+    state.spawnCooldown = difficultyAt(0).spawnInterval;
+    return state;
+  }
+
+  function resetToAttract(state, rng) {
+    resetRound(state);
+    state.mode = 'attract';
+    state.attractTime = 0;
+    for (var i = 0; i < 7; i += 1) spawnTarget(state, rng, true);
+    return state;
+  }
+
+  function spawnTarget(state, rng, attract) {
+    var random = typeof rng === 'function' ? rng : Math.random;
+    var difficulty = difficultyAt(state.elapsed || 0);
+    var golden = !attract && random() < 0.10;
+    var baseRadius = golden ? 30 : 38 + random() * 18;
+    var radius = Math.max(22, baseRadius * (attract ? 1 : difficulty.radiusMultiplier));
+    var fromLeft = random() < 0.5;
+    var speed = (58 + random() * 72) * (attract ? 0.55 : difficulty.speedMultiplier);
+    var target = {
+      id: state.nextTargetId++,
+      x: fromLeft ? -radius - 8 : WIDTH + radius + 8,
+      y: 92 + random() * (HEIGHT - 190),
+      vx: (fromLeft ? 1 : -1) * speed,
+      vy: (random() - 0.5) * 44,
+      radius: radius,
+      golden: golden,
+      hue: golden ? 43 : 190 + Math.floor(random() * 95),
+      wobblePhase: random() * Math.PI * 2,
+      age: 0
+    };
+    state.targets.push(target);
+    return target;
+  }
+
+  function addParticles(state, x, y, hue, count) {
+    for (var i = 0; i < count; i += 1) {
+      var angle = (Math.PI * 2 * i) / count + (i % 3) * 0.17;
+      var speed = 70 + (i % 5) * 24;
+      state.particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 34,
+        life: 0.55,
+        maxLife: 0.55,
+        radius: 3 + (i % 4),
+        hue: hue
+      });
+    }
+  }
+
+  function updateTargets(state, dt) {
+    var kept = [];
+    for (var i = 0; i < state.targets.length; i += 1) {
+      var target = state.targets[i];
+      target.age += dt;
+      target.x += target.vx * dt;
+      target.y += target.vy * dt + Math.sin(target.age * 2.4 + target.wobblePhase) * 12 * dt;
+      if (target.y < 72 + target.radius) {
+        target.y = 72 + target.radius;
+        target.vy = Math.abs(target.vy);
+      }
+      if (target.y > HEIGHT - 54 - target.radius) {
+        target.y = HEIGHT - 54 - target.radius;
+        target.vy = -Math.abs(target.vy);
+      }
+      if (target.x > -target.radius - 36 && target.x < WIDTH + target.radius + 36) {
+        kept.push(target);
+      }
+    }
+    state.targets = kept;
+
+    var particles = [];
+    for (var j = 0; j < state.particles.length; j += 1) {
+      var particle = state.particles[j];
+      particle.life -= dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vy += 260 * dt;
+      if (particle.life > 0) particles.push(particle);
+    }
+    state.particles = particles;
+  }
+
+  function accuracy(state) {
+    var attempts = state.hits + state.misses;
+    return attempts === 0 ? 100 : Math.round((state.hits / attempts) * 100);
+  }
+
+  function finishGame(state) {
+    state.mode = 'finished';
+    state.timeLeft = 0;
+    state.lastResult = {
+      score: state.score,
+      hits: state.hits,
+      misses: state.misses,
+      accuracy: accuracy(state),
+      bestCombo: state.bestCombo
+    };
+    state.targets = [];
+    return state.lastResult;
+  }
+
+  function updateGame(state, dt, rng) {
+    var step = clamp(Number(dt) || 0, 0, 0.05);
+    if (state.mode === 'attract') {
+      state.attractTime += step;
+      updateTargets(state, step);
+      while (state.targets.length < 7) spawnTarget(state, rng, true);
+      return state;
+    }
+    if (state.mode !== 'playing') {
+      updateTargets(state, step);
+      return state;
+    }
+
+    state.elapsed += step;
+    state.timeLeft = Math.max(0, ROUND_SECONDS - state.elapsed);
+    state.spawnCooldown -= step;
+    var difficulty = difficultyAt(state.elapsed);
+    if (state.spawnCooldown <= 0 && state.targets.length < difficulty.maxTargets) {
+      spawnTarget(state, rng);
+      state.spawnCooldown = difficulty.spawnInterval;
+    }
+    updateTargets(state, step);
+    if (state.timeLeft <= 0) finishGame(state);
+    return state;
+  }
+
+  function clickAt(state, x, y, rng) {
+    if (state.mode === 'attract' || state.mode === 'finished') {
+      startGame(state, rng);
+      return { type: 'started', score: state.score, combo: state.combo };
+    }
+
+    // Topmost target wins: later targets are drawn above earlier ones.
+    for (var i = state.targets.length - 1; i >= 0; i -= 1) {
+      var target = state.targets[i];
+      var dx = x - target.x;
+      var dy = y - target.y;
+      var distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance <= target.radius) {
+        state.targets.splice(i, 1);
+        state.hits += 1;
+        state.combo += 1;
+        state.bestCombo = Math.max(state.bestCombo, state.combo);
+        var centreBonus = Math.round((1 - distance / target.radius) * 50);
+        var comboBonus = Math.min(200, Math.max(0, state.combo - 1) * 15);
+        var points = (target.golden ? 300 : 100) + centreBonus + comboBonus;
+        state.score += points;
+        addParticles(state, target.x, target.y, target.hue, target.golden ? 26 : 18);
+        return {
+          type: 'hit',
+          points: points,
+          golden: target.golden,
+          score: state.score,
+          combo: state.combo
+        };
+      }
+    }
+
+    state.misses += 1;
+    state.combo = 0;
+    return { type: 'miss', points: 0, score: state.score, combo: state.combo };
+  }
+
+  function sanitizeLeaderboard(entries) {
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter(function (entry) {
+        return entry && Number.isFinite(Number(entry.score));
+      })
+      .map(function (entry) {
+        return {
+          score: Math.max(0, Math.round(Number(entry.score))),
+          accuracy: clamp(Math.round(Number(entry.accuracy) || 0), 0, 100),
+          bestCombo: Math.max(0, Math.round(Number(entry.bestCombo) || 0)),
+          date: typeof entry.date === 'string' ? entry.date : ''
+        };
+      })
+      .sort(function (a, b) { return b.score - a.score; })
+      .slice(0, MAX_LEADERBOARD_ENTRIES);
+  }
+
+  function addLeaderboardEntry(entries, entry) {
+    return sanitizeLeaderboard([entry].concat(entries || []));
+  }
+
+  function loadLeaderboard(storage) {
+    try {
+      var raw = storage && storage.getItem(LEADERBOARD_KEY);
+      return sanitizeLeaderboard(raw ? JSON.parse(raw) : []);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveLeaderboard(storage, entries) {
+    var clean = sanitizeLeaderboard(entries);
+    try {
+      if (storage) storage.setItem(LEADERBOARD_KEY, JSON.stringify(clean));
+    } catch (error) {
+      // A booth machine may block storage; the game must keep running.
+    }
+    return clean;
+  }
+
+  var api = {
+    WIDTH: WIDTH,
+    HEIGHT: HEIGHT,
+    ROUND_SECONDS: ROUND_SECONDS,
+    LEADERBOARD_KEY: LEADERBOARD_KEY,
+    MAX_LEADERBOARD_ENTRIES: MAX_LEADERBOARD_ENTRIES,
+    clamp: clamp,
+    difficultyAt: difficultyAt,
+    createState: createState,
+    resetRound: resetRound,
+    startGame: startGame,
+    resetToAttract: resetToAttract,
+    spawnTarget: spawnTarget,
+    updateGame: updateGame,
+    clickAt: clickAt,
+    finishGame: finishGame,
+    accuracy: accuracy,
+    sanitizeLeaderboard: sanitizeLeaderboard,
+    addLeaderboardEntry: addLeaderboardEntry,
+    loadLeaderboard: loadLeaderboard,
+    saveLeaderboard: saveLeaderboard
+  };
+
+  global.SkyPopLogic = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script>
+'use strict';
+(function () {
+  var Logic = window.SkyPopLogic;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var soundButton = document.getElementById('soundButton');
+  var resetButton = document.getElementById('resetButton');
+  var state = Logic.createState();
+  var leaderboard = Logic.loadLeaderboard(window.localStorage);
+  var audioContext = null;
+  var soundOn = true;
+  var lastTimestamp = performance.now();
+  var savedResultForRound = false;
+  var clouds = [];
+  for (var i = 0; i < 18; i += 1) {
+    clouds.push({
+      x: (i * 173) % 1040 - 40,
+      y: 34 + ((i * 67) % 300),
+      scale: 0.55 + ((i * 29) % 70) / 80,
+      speed: 5 + (i % 5) * 2.4,
+      alpha: 0.16 + (i % 4) * 0.055
+    });
+  }
+  Logic.resetToAttract(state);
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!audioContext) {
+      var AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return null;
+      audioContext = new AudioCtor();
+    }
+    if (audioContext.state === 'suspended') audioContext.resume();
+    return audioContext;
+  }
+
+  function tone(frequency, duration, type, volume, delay, endFrequency) {
+    var audio = ensureAudio();
+    if (!audio) return;
+    var start = audio.currentTime + (delay || 0);
+    var oscillator = audio.createOscillator();
+    var gain = audio.createGain();
+    oscillator.type = type || 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume || 0.12, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.03);
+  }
+
+  function playEvent(result) {
+    if (!result) return;
+    if (result.type === 'started') {
+      tone(523.25, 0.13, 'triangle', 0.11, 0);
+      tone(783.99, 0.16, 'triangle', 0.11, 0.09);
+    } else if (result.type === 'hit') {
+      var base = result.golden ? 880 : 540 + Math.min(420, result.combo * 28);
+      tone(base, 0.14, 'sine', 0.16, 0, base * 1.65);
+      if (result.golden) tone(1318.5, 0.22, 'triangle', 0.1, 0.06);
+    } else if (result.type === 'miss') {
+      tone(170, 0.12, 'sawtooth', 0.045, 0, 115);
+    }
+  }
+
+  function playFinish() {
+    [523.25, 659.25, 783.99, 1046.5].forEach(function (frequency, index) {
+      tone(frequency, 0.22, 'triangle', 0.11, index * 0.1);
+    });
+  }
+
+  function roundedRect(x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + width, y, x + width, y + height, radius);
+    ctx.arcTo(x + width, y + height, x, y + height, radius);
+    ctx.arcTo(x, y + height, x, y, radius);
+    ctx.arcTo(x, y, x + width, y, radius);
+    ctx.closePath();
+  }
+
+  function drawCloud(x, y, scale, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 58 * scale, 24 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - 34 * scale, y + 7 * scale, 38 * scale, 18 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 38 * scale, y + 7 * scale, 42 * scale, 19 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBackground(nowSeconds) {
+    var sky = ctx.createLinearGradient(0, 0, 0, Logic.HEIGHT);
+    sky.addColorStop(0, '#38bdf8');
+    sky.addColorStop(0.52, '#7dd3fc');
+    sky.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, Logic.WIDTH, Logic.HEIGHT);
+
+    var sunGlow = ctx.createRadialGradient(828, 82, 8, 828, 82, 150);
+    sunGlow.addColorStop(0, 'rgba(254,240,138,.95)');
+    sunGlow.addColorStop(0.28, 'rgba(253,224,71,.48)');
+    sunGlow.addColorStop(1, 'rgba(253,224,71,0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(650, 0, 310, 260);
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(828, 82, 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    clouds.forEach(function (cloud) {
+      var x = ((cloud.x + nowSeconds * cloud.speed) % 1120) - 80;
+      drawCloud(x, cloud.y, cloud.scale, cloud.alpha);
+    });
+
+    ctx.fillStyle = 'rgba(34,197,94,.72)';
+    ctx.beginPath();
+    ctx.ellipse(120, 574, 430, 112, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(22,163,74,.78)';
+    ctx.beginPath();
+    ctx.ellipse(850, 588, 470, 128, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTarget(target) {
+    var pulse = 1 + Math.sin(target.age * 5 + target.wobblePhase) * 0.035;
+    var radius = target.radius * pulse;
+    ctx.save();
+    ctx.shadowColor = target.golden ? 'rgba(245,158,11,.72)' : 'rgba(2,132,199,.45)';
+    ctx.shadowBlur = target.golden ? 28 : 18;
+    var gradient = ctx.createRadialGradient(
+      target.x - radius * 0.35, target.y - radius * 0.4, radius * 0.12,
+      target.x, target.y, radius
+    );
+    if (target.golden) {
+      gradient.addColorStop(0, '#fff7cc');
+      gradient.addColorStop(0.48, '#facc15');
+      gradient.addColorStop(1, '#d97706');
+    } else {
+      gradient.addColorStop(0, 'hsl(' + target.hue + ' 100% 91%)');
+      gradient.addColorStop(0.5, 'hsl(' + target.hue + ' 92% 66%)');
+      gradient.addColorStop(1, 'hsl(' + target.hue + ' 84% 45%)');
+    }
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,.88)';
+    ctx.stroke();
+
+    // A tiny original cloud mark makes the orbs read as sky objects.
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.beginPath();
+    ctx.ellipse(target.x, target.y + radius * 0.13, radius * 0.42, radius * 0.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(target.x - radius * 0.25, target.y + radius * 0.2, radius * 0.27, radius * 0.15, 0, 0, Math.PI * 2);
+    ctx.ellipse(target.x + radius * 0.27, target.y + radius * 0.2, radius * 0.29, radius * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255,255,255,.82)';
+    ctx.beginPath();
+    ctx.ellipse(target.x - radius * 0.36, target.y - radius * 0.42, radius * 0.2, radius * 0.11, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    state.particles.forEach(function (particle) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+      ctx.fillStyle = 'hsl(' + particle.hue + ' 95% 62%)';
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function text(value, x, y, size, weight, color, align) {
+    ctx.fillStyle = color || '#ffffff';
+    ctx.font = (weight || 700) + ' ' + size + 'px Inter, system-ui, sans-serif';
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value, x, y);
+  }
+
+  function drawHud() {
+    ctx.save();
+    ctx.fillStyle = 'rgba(7,30,55,.58)';
+    roundedRect(22, 18, 916, 58, 18);
+    ctx.fill();
+    text('SCORE  ' + state.score.toLocaleString('en-US'), 48, 48, 25, 850, '#ffffff', 'left');
+    text('COMBO  ×' + Math.max(1, state.combo), 480, 48, 25, 850, state.combo >= 5 ? '#fde68a' : '#ffffff');
+    text(Math.ceil(state.timeLeft) + 's', 888, 48, 30, 900, state.timeLeft <= 10 ? '#fecaca' : '#ffffff', 'right');
+
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    roundedRect(22, 84, 916, 10, 5);
+    ctx.fill();
+    ctx.fillStyle = state.timeLeft <= 10 ? '#f87171' : '#22c55e';
+    roundedRect(22, 84, 916 * (state.timeLeft / Logic.ROUND_SECONDS), 10, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawLeaderboard(x, y, limit) {
+    text('LOCAL LEADERBOARD', x, y, 17, 850, '#bae6fd');
+    if (leaderboard.length === 0) {
+      text('No scores yet — set the first one!', x, y + 34, 18, 650, '#e0f2fe');
+      return;
+    }
+    leaderboard.slice(0, limit || 5).forEach(function (entry, index) {
+      var rowY = y + 34 + index * 29;
+      text('#' + (index + 1), x - 132, rowY, 18, 800, '#fde68a', 'left');
+      text(entry.score.toLocaleString('en-US'), x - 72, rowY, 19, 850, '#ffffff', 'left');
+      text(entry.accuracy + '% acc · ×' + entry.bestCombo, x + 132, rowY, 15, 650, '#c7ddf5', 'right');
+    });
+  }
+
+  function drawAttract(nowSeconds) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(7,30,55,.42)';
+    roundedRect(218, 104, 524, 318, 30);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text('SKYPOP', 480, 166, 72, 950, '#ffffff');
+    text('BOOTH', 480, 224, 34, 900, '#bae6fd');
+    text('Pop the sky orbs. Build the combo.', 480, 278, 24, 700, '#e0f2fe');
+    text('60 seconds · one click · no tutorial needed', 480, 314, 18, 650, '#c7ddf5');
+    var pulse = 1 + Math.sin(nowSeconds * 4.2) * 0.035;
+    ctx.save();
+    ctx.translate(480, 374);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = '#f59e0b';
+    roundedRect(-154, -29, 308, 58, 29);
+    ctx.fill();
+    text('CLICK TO PLAY', 0, 1, 25, 950, '#451a03');
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawFinished() {
+    var result = state.lastResult || { score: state.score, accuracy: Logic.accuracy(state), bestCombo: state.bestCombo, hits: state.hits };
+    ctx.save();
+    ctx.fillStyle = 'rgba(7,30,55,.72)';
+    roundedRect(202, 64, 556, 420, 30);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.52)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text('TIME!', 480, 112, 42, 950, '#ffffff');
+    text(result.score.toLocaleString('en-US'), 480, 178, 76, 950, '#fde68a');
+    text(result.hits + ' pops · ' + result.accuracy + '% accuracy · best combo ×' + result.bestCombo,
+      480, 232, 19, 700, '#e0f2fe');
+    drawLeaderboard(480, 276, 4);
+    ctx.fillStyle = '#f59e0b';
+    roundedRect(326, 424, 308, 50, 25);
+    ctx.fill();
+    text('CLICK TO PLAY AGAIN', 480, 450, 21, 950, '#451a03');
+    ctx.restore();
+  }
+
+  function render(timestamp) {
+    var nowSeconds = timestamp / 1000;
+    drawBackground(nowSeconds);
+    state.targets.forEach(drawTarget);
+    drawParticles();
+    if (state.mode === 'playing') drawHud();
+    if (state.mode === 'attract') drawAttract(nowSeconds);
+    if (state.mode === 'finished') drawFinished();
+  }
+
+  function maybeSaveFinishedScore(previousMode) {
+    if (previousMode === 'playing' && state.mode === 'finished' && !savedResultForRound && state.lastResult) {
+      savedResultForRound = true;
+      leaderboard = Logic.saveLeaderboard(window.localStorage, Logic.addLeaderboardEntry(leaderboard, {
+        score: state.lastResult.score,
+        accuracy: state.lastResult.accuracy,
+        bestCombo: state.lastResult.bestCombo,
+        date: new Date().toISOString()
+      }));
+      playFinish();
+    }
+  }
+
+  function frame(timestamp) {
+    var dt = Math.min(0.05, Math.max(0, (timestamp - lastTimestamp) / 1000));
+    lastTimestamp = timestamp;
+    var previousMode = state.mode;
+    Logic.updateGame(state, dt);
+    maybeSaveFinishedScore(previousMode);
+    render(timestamp);
+    window.requestAnimationFrame(frame);
+  }
+
+  function canvasPoint(event) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (Logic.WIDTH / rect.width),
+      y: (event.clientY - rect.top) * (Logic.HEIGHT / rect.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', function (event) {
+    event.preventDefault();
+    ensureAudio();
+    var point = canvasPoint(event);
+    var wasFinished = state.mode === 'finished';
+    var result = Logic.clickAt(state, point.x, point.y);
+    if (result.type === 'started') savedResultForRound = false;
+    if (wasFinished && result.type === 'started') {
+      // The same click cleanly resets the booth for the next player.
+      savedResultForRound = false;
+    }
+    playEvent(result);
+  });
+
+  window.addEventListener('keydown', function (event) {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault();
+      ensureAudio();
+      if (state.mode !== 'playing') {
+        var result = Logic.clickAt(state, Logic.WIDTH / 2, Logic.HEIGHT / 2);
+        if (result.type === 'started') savedResultForRound = false;
+        playEvent(result);
+      }
+    }
+    if (event.key && event.key.toLowerCase() === 'm') toggleSound();
+  });
+
+  function toggleSound() {
+    soundOn = !soundOn;
+    soundButton.textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+    soundButton.setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) ensureAudio();
+  }
+
+  soundButton.addEventListener('click', toggleSound);
+  resetButton.addEventListener('click', function () {
+    savedResultForRound = false;
+    Logic.resetToAttract(state);
+  });
+
+  // Small, read-only handle for manual smoke checks in a browser console.
+  window.SkyPopBooth = {
+    getState: function () { return state; },
+    getLeaderboard: function () { return leaderboard.slice(); }
+  };
+
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
