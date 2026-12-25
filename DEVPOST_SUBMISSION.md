@@ -90,7 +90,7 @@ must state that plainly rather than imply usage.
 
 ## Bonus award: Best AI-Powered Workflow Story
 
-AI showcase: **TODO — link to `AI_SHOWCASE.md` in the public repository.**
+AI showcase: https://github.com/bysanhz/skypop-booth/blob/main/AI_SHOWCASE.md
 
 Short version: an AI agent found the competition, assessed it against a
 “can complete autonomously and compliantly” mandate, designed and built
@@ -101,10 +101,10 @@ was caught and fixed, and marks every not-yet-done step as TODO.
 
 ## Links
 
-- Playable demo: **TODO — public demo URL**
-- Public source repository: **TODO — GitHub URL** (MIT license in repo root)
+- Playable demo: https://bysanhz.github.io/skypop-booth/
+- Public source repository: https://github.com/bysanhz/skypop-booth (MIT license in repo root)
 - Demo video (≤3 minutes, no on-camera presenter required): **TODO — YouTube URL**
-- AI showcase: **TODO — `AI_SHOWCASE.md` URL in the public repo**
+- AI showcase: https://github.com/bysanhz/skypop-booth/blob/main/AI_SHOWCASE.md
 
 ## Demo video (82 seconds, rendered 2026-12-25)
 
