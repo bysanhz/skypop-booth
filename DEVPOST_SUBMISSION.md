@@ -109,14 +109,20 @@ was caught and fixed, and marks every not-yet-done step as TODO.
 
 - Playable demo: https://bysanhz.github.io/skypop-booth/
 - Public source repository: https://github.com/bysanhz/skypop-booth (MIT license in repo root)
-- Demo video (≤3 minutes, no on-camera presenter required): https://youtu.be/mBXVoQGSgVI
+- Demo video (≤3 minutes, no on-camera presenter required): https://youtu.be/N_yieH7DGB0
+  (NOTE: this upload is still the pre-bomb render; a re-render showing
+  bombs exists locally as `video/skypop-booth-demo.mp4` and replaces it
+  only after review — YouTube/Devpost are unchanged until then.)
 - AI showcase: https://github.com/bysanhz/skypop-booth/blob/main/AI_SHOWCASE.md
 
-## Demo video (82 seconds, rendered 2026-12-25)
+## Demo video (82 seconds, re-rendered 2026-12-25 with bombs)
 
 File: `video/skypop-booth-demo.mp4` (960×540, 30 fps, H.264 + AAC,
 English captions burned in, game sound synthesized from the game's own
-Web Audio tones). Upload: https://youtu.be/mBXVoQGSgVI (account step).
+Web Audio tones). **Status: local file only, ready for review.** The
+current upload https://youtu.be/N_yieH7DGB0 is still the earlier
+pre-bomb render; YouTube and Devpost keep showing that version until
+the re-render is approved and swapped in.
 
 How it was made, honestly: this environment has no headless browser,
 so the video is an **offline render of the real game code**, not a
@@ -124,14 +130,15 @@ screen recording. `tools/record-demo.js` executes the exact two
 scripts from `index.html` against a recording Canvas stub, auto-plays
 a full round through the game's own pointer handler (seeded RNG,
 deliberate miss included), and `tools/rasterize-demo.py` rasterizes
-the recorded draw calls. Final demo score 13,960 (47 pops, 94%
-accuracy, best combo ×31); the leaderboard shown is seeded with three
-earlier demo scores so the chase is visible. Note: the video was rendered
-before the bomb-orb mechanic was added on 2026-12-25 at the entrant's
-request; the playable demo and repository include bombs, the video does
-not show them. If time allows before
-submitting, re-record in a real browser and swap the file — the
-timeline below is the script either way.
+the recorded draw calls. The auto-player dodges bombs in normal play
+and deliberately pops exactly one at 0:48 so the penalty is visible:
+score 10,520 with combo ×21 drops to 10,220 with the combo reset
+(−300, red flash, screen shake). Final demo score 12,924 (48 pops,
+94% accuracy, best combo ×21, 1 bomb); the leaderboard shown is seeded
+with three earlier demo scores so the chase is visible. The bomb
+mechanic itself was added on 2026-12-25 at the entrant's request, and
+this re-render was made the same day so the video matches the playable
+demo.
 
 Timeline (matches the burned-in captions):
 
@@ -140,9 +147,11 @@ Timeline (matches the burned-in captions):
 | 0:00–0:05 | Attract mode, orbs drifting behind CLICK TO PLAY | SkyPop Booth — attract mode: it explains itself to passers-by |
 | 0:05 | One click starts the round | One click starts. No tutorial, targets already on screen |
 | 0:05–0:24 | Early gameplay, combo building, golden orbs | Pop orbs, build the combo — golden orbs are worth triple |
-| 0:24 | Deliberate miss, combo resets | A miss breaks the combo |
-| 0:30–0:50 | Mid-round, faster/smaller orbs | Orbs spawn faster, move faster, and shrink as time runs down |
-| 0:50–1:05 | Final seconds at full speed | Last seconds: full speed, combo bonus on every pop |
+| 0:23 | Deliberate miss, combo resets | A miss breaks the combo |
+| 0:30–0:46 | Mid-round, faster/smaller orbs, bombs drifting through | Orbs spawn faster, move faster, and shrink as time runs down |
+| 0:46–0:48 | Black bomb orb drifts into mid-screen | Black bombs drift in from 15s — let them float past |
+| 0:48 | Bomb popped: −300, combo ×21 reset, flash + shake | Bomb popped: −300, combo gone, screen shakes |
+| 0:52–1:05 | Final seconds at full speed | Last seconds: full speed, combo bonus on every pop |
 | 1:05–1:12 | TIME! score screen + local leaderboard | Score screen + local leaderboard (top 10, no backend) |
 | 1:12–1:18 | Click restarts, new round scoring from zero | One click = clean reset for the next player |
 | 1:18–1:22 | Reset booth back to attract mode | Reset booth returns to attract mode. One HTML file, works offline |
@@ -153,10 +162,13 @@ Rendered from the same recorded frames (`video/`), 960×540 PNG:
 
 1. `screenshot-attract.png` — attract mode / title (gallery lead image)
 2. `screenshot-gameplay.png` — early round, HUD and timer bar
-3. `screenshot-combo.png` — mid-round combo ×14 with pop particles
-4. `screenshot-final-seconds.png` — last seconds, red timer
-5. `screenshot-score-leaderboard.png` — score screen + leaderboard
-6. `screenshot-reset-attract.png` — back to attract after reset
+3. `screenshot-combo.png` — mid-round combo ×18
+4. `screenshot-bomb.png` — black bomb orb on screen just before the pop
+5. `screenshot-bomb-hit.png` — just after: −300, combo reset, particles
+6. `screenshot-final-seconds.png` — last seconds, red timer
+7. `screenshot-score-leaderboard.png` — score screen + leaderboard
+   (shows “1 bomb” in the result line)
+8. `screenshot-reset-attract.png` — back to attract after reset
 
 Note: screenshots carry the video caption bar. If a caption-free set
 is preferred, re-render stills without captions before uploading.
@@ -176,9 +188,12 @@ Actions. One-time repo setup: Settings → Pages → Source:
 - [x] JetBrains trial code claimed; Junie session run and documented
 - [x] Public GitHub repository with `LICENSE` in root
 - [x] Playable demo link live (GitHub Pages from main branch root)
-- [x] Demo video rendered (82 s, `video/skypop-booth-demo.mp4`;
-      offline render of the real game code — see honesty note above)
-- [x] Demo video uploaded (https://youtu.be/mBXVoQGSgVI, public)
-- [x] Gallery screenshots rendered (`video/screenshot-*.png`, 6 stills)
+- [x] Demo video re-rendered with bombs (82 s,
+      `video/skypop-booth-demo.mp4`; offline render of the real game
+      code — see honesty note above)
+- [ ] Replace the YouTube upload with the bomb re-render after review
+      (https://youtu.be/N_yieH7DGB0 still shows the pre-bomb version)
+- [x] Gallery screenshots rendered (`video/screenshot-*.png`, 8 stills,
+      including bomb / bomb-hit frames)
 - [x] This copy updated: all TODO links filled, JetBrains section truthful
 - [ ] Submit by 2027-01-08 (deadline 2027-01-13 03:00 Beijing time)
